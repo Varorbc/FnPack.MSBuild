@@ -25,7 +25,7 @@
    dotnet publish -c Release
    ```
 
-   发布成功后在 publish 目录下自动生成 `<appname>.fpk`。
+   发布成功后在 publish 目录下自动生成 `<appname>-x86.fpk` 或 `<appname>-arm.fpk`（仅 `linux-x64` / `linux-arm64` 发布时打包）。
 
 ## 属性
 
@@ -34,7 +34,6 @@
 | `FnPackAppDir` | 是 | 飞牛应用模板目录，包含 `manifest`、`cmd`、`config` 等 |
 | `FnPackServerDir` | 否 | 发布产物填充目录，默认 `$(PublishDir)fnpack/app/server` |
 | `FnPackOutputDir` | 否 | 飞牛应用输出目录，默认 `$(PublishDir)` |
-| `FnPackPlatform` | 否 | 写入 manifest 的 `platform` 字段，默认按 `$(RuntimeIdentifier)`（缺失时 `$(PlatformTarget)`）推断 |
 | `FnPackSkipBuild` | 否 | 设为 `true` 时跳过 `PackFpk`，不复制发布产物也不生成 fpk |
 | `PackageVersion` | 否 | 写入 manifest 的 `version` 字段，默认 `1.0.0` |
 

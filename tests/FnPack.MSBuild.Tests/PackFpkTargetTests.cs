@@ -15,7 +15,7 @@ public sealed class PackFpkTargetTests : IDisposable
     {
         WriteProject();
 
-        var (exitCode, _) = Run("PackFpk", ("FnPackSkipBuild", "true"), ("TargetFramework", "net11.0"));
+        var (exitCode, _) = Run("PackFpk", ("FnPackSkipBuild", "true"), ("TargetFramework", "net11.0"), ("RuntimeIdentifier", "linux-x64"));
 
         Assert.Equal(0, exitCode);
     }
@@ -25,7 +25,7 @@ public sealed class PackFpkTargetTests : IDisposable
     {
         WriteProject();
 
-        var (exitCode, output) = Run("PackFpk", ("TargetFramework", "net11.0"));
+        var (exitCode, output) = Run("PackFpk", ("TargetFramework", "net11.0"), ("RuntimeIdentifier", "linux-x64"));
 
         Assert.NotEqual(0, exitCode);
         Assert.Contains("FnPackAppDir", output);
@@ -72,6 +72,7 @@ public sealed class PackFpkTargetTests : IDisposable
             ("FnPackAppDir", _appDir),
             ("PublishDir", _publishDir + Path.DirectorySeparatorChar),
             ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", "linux-x64"),
             ("PackageVersion", "1.0.0"),
             ("OutputFile", _outputFile));
 
@@ -91,6 +92,7 @@ public sealed class PackFpkTargetTests : IDisposable
         var (exitCode, _) = Run("StageFnPackApp",
             ("FnPackAppDir", _appDir),
             ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", "linux-x64"),
             ("PackageVersion", "1.2.3"));
 
         Assert.Equal(0, exitCode);
@@ -107,7 +109,8 @@ public sealed class PackFpkTargetTests : IDisposable
 
         var (exitCode, _) = Run("CleanFnPackStaging",
             ("PublishDir", _publishDir + Path.DirectorySeparatorChar),
-            ("TargetFramework", "net11.0"));
+            ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", "linux-x64"));
 
         Assert.Equal(0, exitCode);
         Assert.False(Directory.Exists(Path.Combine(_publishDir, "fnpack")));
@@ -128,6 +131,7 @@ public sealed class PackFpkTargetTests : IDisposable
             ("FnPackAppDir", _appDir),
             ("PublishDir", relativeDir + Path.DirectorySeparatorChar),
             ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", "linux-x64"),
             ("PackageVersion", "1.0.0"));
 
         Assert.Equal(0, exitCode);
@@ -146,7 +150,7 @@ public sealed class PackFpkTargetTests : IDisposable
 
         try
         {
-            var (exitCode, _) = Run("CleanFnPackStaging", ("TargetFramework", "net11.0"));
+            var (exitCode, _) = Run("CleanFnPackStaging", ("TargetFramework", "net11.0"), ("RuntimeIdentifier", "linux-x64"));
 
             Assert.Equal(0, exitCode);
             Assert.True(File.Exists(Path.Combine(stagingDir, "keep.txt")));
@@ -174,12 +178,69 @@ public sealed class PackFpkTargetTests : IDisposable
             ("TargetFramework", "net11.0"),
             ("PackageVersion", "1.0.0"),
             ("FnPackOutputDir", "custom-output" + Path.DirectorySeparatorChar),
+            ("RuntimeIdentifier", "linux-arm64"),
             ("OutputFile", _outputFile));
 
         Assert.Equal(0, exitCode);
         Assert.Equal(outputDir + Path.DirectorySeparatorChar, File.ReadAllText(_outputFile).Trim());
         Assert.True(File.Exists(Path.Combine(_publishDir, "fnpack", "app", "server", "demo.dll")));
         Assert.False(File.Exists(Path.Combine(_publishDir, "fnpack", "app", "server", "stale.txt")));
+    }
+
+    [Fact]
+    public void SkipsUnsupportedRuntimeIdentifier()
+    {
+        WriteProject();
+
+        var (exitCode, _) = Run("PackFpk", ("TargetFramework", "net11.0"), ("RuntimeIdentifier", "win-x64"));
+
+        Assert.Equal(0, exitCode);
+        Assert.False(Directory.Exists(Path.Combine(_currentDirectory, "fnpack")));
+    }
+
+    [Theory]
+    [InlineData("linux-x64", "x86")]
+    [InlineData("linux-arm64", "arm")]
+    public void RenamesOutputWithPlatform(string runtimeIdentifier, string platform)
+    {
+        WriteProject();
+        Directory.CreateDirectory(_publishDir);
+        File.WriteAllText(Path.Combine(_publishDir, "demo.fpk"), "package");
+        Directory.CreateDirectory(_appDir);
+        File.WriteAllText(Path.Combine(_appDir, "manifest"), "appname=demo\nversion=0.0.1\nplatform=x86\n");
+
+        var (exitCode, _) = Run("StageFnPackApp;RenameFnPackOutput",
+            ("FnPackAppDir", _appDir),
+            ("PublishDir", _publishDir + Path.DirectorySeparatorChar),
+            ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", runtimeIdentifier),
+            ("PackageVersion", "1.0.0"));
+
+        Assert.Equal(0, exitCode);
+        Assert.False(File.Exists(Path.Combine(_publishDir, "demo.fpk")));
+        Assert.True(File.Exists(Path.Combine(_publishDir, $"demo-{platform}.fpk")));
+    }
+
+    [Theory]
+    [InlineData("linux-x64", "x86")]
+    [InlineData("linux-arm64", "arm")]
+    public void WritesPlatformFromRuntimeIdentifier(string runtimeIdentifier, string platform)
+    {
+        WriteProject();
+        Directory.CreateDirectory(_publishDir);
+        File.WriteAllText(Path.Combine(_publishDir, "demo.dll"), "binary");
+        Directory.CreateDirectory(_appDir);
+        File.WriteAllText(Path.Combine(_appDir, "manifest"), "appname=demo\nversion=0.0.1\nplatform=x86\n");
+
+        var (exitCode, _) = Run("StageFnPackApp",
+            ("FnPackAppDir", _appDir),
+            ("PublishDir", _publishDir + Path.DirectorySeparatorChar),
+            ("TargetFramework", "net11.0"),
+            ("RuntimeIdentifier", runtimeIdentifier),
+            ("PackageVersion", "1.0.0"));
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains($"platform= {platform}", File.ReadAllText(Path.Combine(_publishDir, "fnpack", "manifest")));
     }
 
     private void WriteProject(string? latePublishDir = null)

@@ -13,18 +13,9 @@ public sealed class UpdateManifest : Task
 
     public string Platform { get; set; } = string.Empty;
 
-    public string RuntimeIdentifier { get; set; } = string.Empty;
-
-    public string PlatformTarget { get; set; } = string.Empty;
-
     public override bool Execute()
     {
-        var result = ManifestUpdater.Update(File.ReadAllText(ManifestPath), Version, Platform, RuntimeIdentifier, PlatformTarget);
-        File.WriteAllText(ManifestPath, result.Text);
-        if (result.Warning is not null)
-        {
-            Log.LogWarning(result.Warning);
-        }
+        File.WriteAllText(ManifestPath, ManifestUpdater.Update(File.ReadAllText(ManifestPath), Version, Platform));
 
         return true;
     }

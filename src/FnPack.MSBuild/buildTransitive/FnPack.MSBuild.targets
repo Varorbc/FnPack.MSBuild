@@ -3,12 +3,16 @@
   <PropertyGroup>
     <FnPackTasksAssembly Condition="'$(FnPackTasksAssembly)' == ''">$(MSBuildThisFileDirectory)../tasks/netstandard2.0/FnPack.MSBuild.dll</FnPackTasksAssembly>
     <FnPackToolsDirectory Condition="'$(FnPackToolsDirectory)' == ''">$(MSBuildThisFileDirectory)../tools</FnPackToolsDirectory>
+    <_FnPackRuntimeSupported Condition="'$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64'">true</_FnPackRuntimeSupported>
+    <_FnPackPlatformName Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86</_FnPackPlatformName>
+    <_FnPackPlatformName Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">arm</_FnPackPlatformName>
   </PropertyGroup>
 
   <UsingTask TaskName="FnPack.MSBuild.UpdateManifest" AssemblyFile="$(FnPackTasksAssembly)" />
   <UsingTask TaskName="FnPack.MSBuild.Build" AssemblyFile="$(FnPackTasksAssembly)" />
 
-  <Target Name="StageFnPackApp" Condition="'$(FnPackSkipBuild)' != 'true'">
+  <Target Name="StageFnPackApp"
+          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
     <PropertyGroup>
       <_FnPackPublishDir>$(PublishDir)</_FnPackPublishDir>
       <_FnPackStagingDir>$(_FnPackPublishDir)fnpack/</_FnPackStagingDir>
@@ -30,15 +34,28 @@
           DestinationFiles="@(FnPackAppFile->'$(_FnPackStagingDir)%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(FnPackPublishFile)"
           DestinationFiles="@(FnPackPublishFile->'$(_FnPackServerDir)/%(RecursiveDir)%(Filename)%(Extension)')" />
-    <UpdateManifest ManifestPath="$(_FnPackStagingDir)manifest" Version="$(PackageVersion)"
-                    Platform="$(FnPackPlatform)" RuntimeIdentifier="$(RuntimeIdentifier)" PlatformTarget="$(PlatformTarget)" />
+    <UpdateManifest ManifestPath="$(_FnPackStagingDir)manifest" Version="$(PackageVersion)" Platform="$(_FnPackPlatformName)" />
   </Target>
 
-  <Target Name="PackFpk" AfterTargets="Publish" DependsOnTargets="StageFnPackApp" Condition="'$(FnPackSkipBuild)' != 'true'">
+  <Target Name="PackFpk" AfterTargets="Publish" DependsOnTargets="StageFnPackApp"
+          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
     <Build AppDirectory="$(_FnPackStagingDir)" OutputDirectory="$(_FnPackOutputDir)" ToolsDirectory="$(FnPackToolsDirectory)" />
   </Target>
 
-  <Target Name="CleanFnPackStaging" AfterTargets="PackFpk" Condition="'$(FnPackSkipBuild)' != 'true' and '$(PublishDir)' != ''">
+  <Target Name="RenameFnPackOutput" AfterTargets="PackFpk"
+          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
+    <PropertyGroup>
+      <_FnPackAppName>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_FnPackStagingDir)manifest')), '(?m)^appname[ \t]*=[ \t]*([^\r\n]*)').Groups[1].Value.Trim())</_FnPackAppName>
+    </PropertyGroup>
+    <Copy Condition="Exists('$(_FnPackOutputDir)$(_FnPackAppName).fpk')"
+          SourceFiles="$(_FnPackOutputDir)$(_FnPackAppName).fpk"
+          DestinationFiles="$(_FnPackOutputDir)$(_FnPackAppName)-$(_FnPackPlatformName).fpk" />
+    <Delete Files="$(_FnPackOutputDir)$(_FnPackAppName).fpk"
+            Condition="Exists('$(_FnPackOutputDir)$(_FnPackAppName)-$(_FnPackPlatformName).fpk')" />
+  </Target>
+
+  <Target Name="CleanFnPackStaging" AfterTargets="RenameFnPackOutput"
+          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true' and '$(PublishDir)' != ''">
     <RemoveDir Directories="$([System.IO.Path]::GetFullPath('$(PublishDir)fnpack/'))" />
   </Target>
 
