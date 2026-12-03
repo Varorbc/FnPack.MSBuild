@@ -11,4 +11,5 @@
     <File Path="README.md" />
   </Folder>
   <Project Path="src/FnPack.MSBuild/FnPack.MSBuild.csproj" />
+  <Project Path="tests/FnPack.MSBuild.Tests/FnPack.MSBuild.Tests.csproj" />
 </Solution>

@@ -3,24 +3,43 @@
   <PropertyGroup>
     <FnPackTasksAssembly Condition="'$(FnPackTasksAssembly)' == ''">$(MSBuildThisFileDirectory)../tasks/netstandard2.0/FnPack.MSBuild.dll</FnPackTasksAssembly>
     <FnPackToolsDirectory Condition="'$(FnPackToolsDirectory)' == ''">$(MSBuildThisFileDirectory)../tools</FnPackToolsDirectory>
-    <FnPackOutputDir Condition="'$(FnPackOutputDir)' == '' and '$(ArtifactsPath)' != ''">$(ArtifactsPath)</FnPackOutputDir>
-    <FnPackOutputDir Condition="'$(FnPackOutputDir)' == ''">$(OutputPath)</FnPackOutputDir>
-    <FnPackServerDir Condition="'$(FnPackServerDir)' == ''">$(FnPackAppDir)/app/server</FnPackServerDir>
   </PropertyGroup>
 
-  <UsingTask TaskName="FnPack.MSBuild.SetManifestVersion" AssemblyFile="$(FnPackTasksAssembly)" />
+  <UsingTask TaskName="FnPack.MSBuild.UpdateManifest" AssemblyFile="$(FnPackTasksAssembly)" />
   <UsingTask TaskName="FnPack.MSBuild.Build" AssemblyFile="$(FnPackTasksAssembly)" />
 
-  <Target Name="PackFpk" AfterTargets="Publish">
+  <Target Name="StageFnPackApp" Condition="'$(FnPackSkipBuild)' != 'true'">
+    <PropertyGroup>
+      <_FnPackPublishDir>$(PublishDir)</_FnPackPublishDir>
+      <_FnPackStagingDir>$(_FnPackPublishDir)fnpack/</_FnPackStagingDir>
+      <_FnPackServerDir Condition="'$(FnPackServerDir)' != ''">$(FnPackServerDir)</_FnPackServerDir>
+      <_FnPackServerDir Condition="'$(FnPackServerDir)' == ''">$(_FnPackStagingDir)app/server</_FnPackServerDir>
+      <_FnPackOutputDir Condition="'$(FnPackOutputDir)' != '' and $([System.IO.Path]::IsPathRooted('$(FnPackOutputDir)'))">$([System.IO.Path]::GetFullPath('$(FnPackOutputDir)'))</_FnPackOutputDir>
+      <_FnPackOutputDir Condition="'$(FnPackOutputDir)' != '' and !$([System.IO.Path]::IsPathRooted('$(FnPackOutputDir)'))">$([System.IO.Path]::GetFullPath('$(_FnPackPublishDir)$(FnPackOutputDir)'))</_FnPackOutputDir>
+      <_FnPackOutputDir Condition="'$(FnPackOutputDir)' == ''">$(_FnPackPublishDir)</_FnPackOutputDir>
+      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' == '$(_FnPackPublishDir)'">$(_FnPackOutputDir)*.fpk</_FnPackOutputExclude>
+      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' != '$(_FnPackPublishDir)'">$(_FnPackOutputDir)**/*</_FnPackOutputExclude>
+    </PropertyGroup>
     <Error Condition="'$(FnPackAppDir)' == ''" Text="请设置 FnPackAppDir" />
-    <RemoveDir Directories="$(FnPackServerDir)" />
+    <RemoveDir Directories="$(_FnPackStagingDir)" />
     <ItemGroup>
-      <FpkPublishFile Include="$(PublishDir)**/*" />
+      <FnPackAppFile Include="$(FnPackAppDir)/**/*" Exclude="$(FnPackAppDir)/app/server/**/*" />
+      <FnPackPublishFile Include="$(PublishDir)**/*" Exclude="$(_FnPackStagingDir)**/*;$(_FnPackOutputExclude)" />
     </ItemGroup>
-    <Copy SourceFiles="@(FpkPublishFile)"
-          DestinationFiles="@(FpkPublishFile->'$(FnPackServerDir)/%(RecursiveDir)%(Filename)%(Extension)')" />
-    <SetManifestVersion ManifestPath="$(FnPackAppDir)/manifest" Version="$(PackageVersion)" />
-    <Build AppDirectory="$(FnPackAppDir)" OutputDirectory="$(FnPackOutputDir)" ToolsDirectory="$(FnPackToolsDirectory)" />
+    <Copy SourceFiles="@(FnPackAppFile)"
+          DestinationFiles="@(FnPackAppFile->'$(_FnPackStagingDir)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(FnPackPublishFile)"
+          DestinationFiles="@(FnPackPublishFile->'$(_FnPackServerDir)/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <UpdateManifest ManifestPath="$(_FnPackStagingDir)manifest" Version="$(PackageVersion)"
+                    Platform="$(FnPackPlatform)" RuntimeIdentifier="$(RuntimeIdentifier)" PlatformTarget="$(PlatformTarget)" />
+  </Target>
+
+  <Target Name="PackFpk" AfterTargets="Publish" DependsOnTargets="StageFnPackApp" Condition="'$(FnPackSkipBuild)' != 'true'">
+    <Build AppDirectory="$(_FnPackStagingDir)" OutputDirectory="$(_FnPackOutputDir)" ToolsDirectory="$(FnPackToolsDirectory)" />
+  </Target>
+
+  <Target Name="CleanFnPackStaging" AfterTargets="PackFpk" Condition="'$(FnPackSkipBuild)' != 'true' and '$(PublishDir)' != ''">
+    <RemoveDir Directories="$([System.IO.Path]::GetFullPath('$(PublishDir)fnpack/'))" />
   </Target>
 
 </Project>

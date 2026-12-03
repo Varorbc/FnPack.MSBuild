@@ -1,6 +1,6 @@
 # FnPack.MSBuild
 
-飞牛应用打包的 MSBuild 任务包。安装后在 `Publish` 之后自动把发布产物打包成 `.fpk`。
+将 .NET 发布产物自动打包为飞牛应用的 MSBuild 任务。安装后在 `Publish` 之后自动把发布产物打包成 `.fpk`。
 
 ## 快速开始
 
@@ -25,15 +25,17 @@
    dotnet publish -c Release
    ```
 
-   发布成功后在输出目录自动生成 `<appname>.fpk`。
+   发布成功后在 publish 目录下自动生成 `<appname>.fpk`。
 
 ## 属性
 
 | 属性 | 必填 | 说明 |
 | --- | --- | --- |
-| `FnPackAppDir` | 是 | 飞牛应用源目录，包含 `manifest` 等文件 |
-| `FnPackOutputDir` | 否 | 飞牛应用输出目录，默认 `$(ArtifactsPath)`，未启用 artifacts 输出时为 `$(OutputPath)` |
-| `FnPackServerDir` | 否 | 发布产物填充目录，默认 `$(FnPackAppDir)/app/server` |
+| `FnPackAppDir` | 是 | 飞牛应用模板目录，包含 `manifest`、`cmd`、`config` 等 |
+| `FnPackServerDir` | 否 | 发布产物填充目录，默认 `$(PublishDir)fnpack/app/server` |
+| `FnPackOutputDir` | 否 | 飞牛应用输出目录，默认 `$(PublishDir)` |
+| `FnPackPlatform` | 否 | 写入 manifest 的 `platform` 字段，默认按 `$(RuntimeIdentifier)`（缺失时 `$(PlatformTarget)`）推断 |
+| `FnPackSkipBuild` | 否 | 设为 `true` 时跳过 `PackFpk`，不复制发布产物也不生成 fpk |
 | `PackageVersion` | 否 | 写入 manifest 的 `version` 字段，默认 `1.0.0` |
 
 ## 支持平台
