@@ -23,7 +23,7 @@ jobs:
 
       - name: Check and download fnpack
         id: update
-        run: dotnet run --file .github/scripts/update-fnpack.cs
+        run: dotnet run --file .github/scripts/UpdateFnpack.cs
 
       - name: Create or update pull request
         uses: peter-evans/create-pull-request@v7
