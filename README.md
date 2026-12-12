@@ -51,4 +51,4 @@ dotnet add package FnPack.MSBuild
 
 ## 相关链接
 
-- [fnOS 开发者文档](https://developer.fnnas.com/)
+- [fnOS 开发者文档](https://developer.fnnas.com/docs/guide/)
