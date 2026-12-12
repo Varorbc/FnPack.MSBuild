@@ -19,13 +19,13 @@
    </ItemGroup>
    ```
 
-3. 正常发布即可：
+3. 按目标架构发布：
 
    ```shell
-   dotnet publish -c Release
+   dotnet publish -c Release -r linux-x64
    ```
 
-   发布成功后在 publish 目录下自动生成 `<appname>-x86.fpk` 或 `<appname>-arm.fpk`（仅 `linux-x64` / `linux-arm64` 发布时打包）。
+   多目标框架项目需额外指定 `-f <tfm>`；arm64 使用 `-r linux-arm64`。发布成功后在 publish 目录下自动生成 `<appname>-x86.fpk` 或 `<appname>-arm.fpk`（仅 `linux-x64` / `linux-arm64` 发布时打包）。
 
 ## 属性
 
@@ -39,7 +39,7 @@
 
 ## 支持平台
 
-支持 win-x64、linux-x64、linux-arm64、osx-x64、osx-arm64。
+打包宿主支持 win-x64、linux-x64、linux-arm64、osx-x64、osx-arm64；仅当发布 RID 为 `linux-x64` 或 `linux-arm64` 时生成 fpk（fnOS 仅支持 x86/arm），其他 RID 自动跳过。
 
 ## 相关链接
 

@@ -6,47 +6,50 @@
     <_FnPackRuntimeSupported Condition="'$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64'">true</_FnPackRuntimeSupported>
     <_FnPackPlatformName Condition="'$(RuntimeIdentifier)' == 'linux-x64'">x86</_FnPackPlatformName>
     <_FnPackPlatformName Condition="'$(RuntimeIdentifier)' == 'linux-arm64'">arm</_FnPackPlatformName>
+    <_FnPackEnabled Condition="'$(FnPackSkipBuild)' != 'true' and '$(TargetFramework)' != '' and '$(_FnPackRuntimeSupported)' == 'true'">true</_FnPackEnabled>
   </PropertyGroup>
 
   <UsingTask TaskName="FnPack.MSBuild.UpdateManifest" AssemblyFile="$(FnPackTasksAssembly)" />
   <UsingTask TaskName="FnPack.MSBuild.Build" AssemblyFile="$(FnPackTasksAssembly)" />
 
-  <Target Name="StageFnPackApp"
-          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
+  <Target Name="StageFnPackApp" Condition="'$(_FnPackEnabled)' == 'true'">
     <PropertyGroup>
-      <_FnPackPublishDir>$(PublishDir)</_FnPackPublishDir>
+      <_FnPackPublishDir Condition="'$(PublishDir)' != ''">$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_FnPackPublishDir>
+      <_FnPackPublishDir Condition="'$(PublishDir)' == ''">$(PublishDir)</_FnPackPublishDir>
+      <_FnPackPublishDir Condition="'$(_FnPackPublishDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(_FnPackPublishDir)'))</_FnPackPublishDir>
       <_FnPackStagingDir>$(_FnPackPublishDir)fnpack/</_FnPackStagingDir>
       <_FnPackServerDir Condition="'$(FnPackServerDir)' != ''">$(FnPackServerDir)</_FnPackServerDir>
       <_FnPackServerDir Condition="'$(FnPackServerDir)' == ''">$(_FnPackStagingDir)app/server</_FnPackServerDir>
       <_FnPackOutputDir Condition="'$(FnPackOutputDir)' != '' and $([System.IO.Path]::IsPathRooted('$(FnPackOutputDir)'))">$([System.IO.Path]::GetFullPath('$(FnPackOutputDir)'))</_FnPackOutputDir>
       <_FnPackOutputDir Condition="'$(FnPackOutputDir)' != '' and !$([System.IO.Path]::IsPathRooted('$(FnPackOutputDir)'))">$([System.IO.Path]::GetFullPath('$(_FnPackPublishDir)$(FnPackOutputDir)'))</_FnPackOutputDir>
       <_FnPackOutputDir Condition="'$(FnPackOutputDir)' == ''">$(_FnPackPublishDir)</_FnPackOutputDir>
-      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' == '$(_FnPackPublishDir)'">$(_FnPackOutputDir)*.fpk</_FnPackOutputExclude>
-      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' != '$(_FnPackPublishDir)'">$(_FnPackOutputDir)**/*</_FnPackOutputExclude>
+      <_FnPackOutputDir Condition="'$(_FnPackOutputDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(_FnPackOutputDir)'))</_FnPackOutputDir>
+      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' != ''">$(_FnPackOutputDir)**/*.fpk</_FnPackOutputExclude>
+      <_FnPackOutputExclude Condition="'$(_FnPackOutputDir)' != '' and '$(_FnPackPublishDir)' != '' and '$(_FnPackOutputDir)' != '$(_FnPackPublishDir)' and $(_FnPackOutputDir.StartsWith('$(_FnPackPublishDir)'))">$(_FnPackOutputDir)**/*</_FnPackOutputExclude>
     </PropertyGroup>
     <Error Condition="'$(FnPackAppDir)' == ''" Text="请设置 FnPackAppDir" />
+    <Error Condition="'$(FnPackAppDir)' != '' and !Exists('$(FnPackAppDir)/manifest')" Text="FnPackAppDir 下缺少 manifest：$(FnPackAppDir)/manifest" />
     <RemoveDir Directories="$(_FnPackStagingDir)" />
     <ItemGroup>
       <FnPackAppFile Include="$(FnPackAppDir)/**/*" Exclude="$(FnPackAppDir)/app/server/**/*" />
-      <FnPackPublishFile Include="$(PublishDir)**/*" Exclude="$(_FnPackStagingDir)**/*;$(_FnPackOutputExclude)" />
+      <FnPackPublishFile Include="$(_FnPackPublishDir)**/*" Exclude="$(_FnPackStagingDir)**/*;$(_FnPackOutputExclude)" />
     </ItemGroup>
+    <Error Condition="'@(FnPackPublishFile)' == ''" Text="发布目录中没有可打包的文件（检查 PublishDir）：$(PublishDir)" />
     <Copy SourceFiles="@(FnPackAppFile)"
           DestinationFiles="@(FnPackAppFile->'$(_FnPackStagingDir)%(RecursiveDir)%(Filename)%(Extension)')" />
     <Copy SourceFiles="@(FnPackPublishFile)"
           DestinationFiles="@(FnPackPublishFile->'$(_FnPackServerDir)/%(RecursiveDir)%(Filename)%(Extension)')" />
-    <UpdateManifest ManifestPath="$(_FnPackStagingDir)manifest" Version="$(PackageVersion)" Platform="$(_FnPackPlatformName)" />
+    <UpdateManifest ManifestPath="$(_FnPackStagingDir)manifest" Version="$(PackageVersion)" Platform="$(_FnPackPlatformName)">
+      <Output TaskParameter="AppName" PropertyName="_FnPackAppName" />
+    </UpdateManifest>
   </Target>
 
-  <Target Name="PackFpk" AfterTargets="Publish" DependsOnTargets="StageFnPackApp"
-          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
+  <Target Name="PackFpk" AfterTargets="Publish" DependsOnTargets="StageFnPackApp" Condition="'$(_FnPackEnabled)' == 'true'">
     <Build AppDirectory="$(_FnPackStagingDir)" OutputDirectory="$(_FnPackOutputDir)" ToolsDirectory="$(FnPackToolsDirectory)" />
+    <Error Condition="!Exists('$(_FnPackOutputDir)$(_FnPackAppName).fpk')" Text="fnpack 未生成 fpk：$(_FnPackOutputDir)$(_FnPackAppName).fpk" />
   </Target>
 
-  <Target Name="RenameFnPackOutput" AfterTargets="PackFpk"
-          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true'">
-    <PropertyGroup>
-      <_FnPackAppName>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_FnPackStagingDir)manifest')), '(?m)^appname[ \t]*=[ \t]*([^\r\n]*)').Groups[1].Value.Trim())</_FnPackAppName>
-    </PropertyGroup>
+  <Target Name="RenameFnPackOutput" AfterTargets="PackFpk" Condition="'$(_FnPackEnabled)' == 'true'">
     <Copy Condition="Exists('$(_FnPackOutputDir)$(_FnPackAppName).fpk')"
           SourceFiles="$(_FnPackOutputDir)$(_FnPackAppName).fpk"
           DestinationFiles="$(_FnPackOutputDir)$(_FnPackAppName)-$(_FnPackPlatformName).fpk" />
@@ -55,8 +58,8 @@
   </Target>
 
   <Target Name="CleanFnPackStaging" AfterTargets="RenameFnPackOutput"
-          Condition="'$(FnPackSkipBuild)' != 'true' and '$(_FnPackRuntimeSupported)' == 'true' and '$(PublishDir)' != ''">
-    <RemoveDir Directories="$([System.IO.Path]::GetFullPath('$(PublishDir)fnpack/'))" />
+          Condition="'$(_FnPackEnabled)' == 'true' and '$(PublishDir)' != ''">
+    <RemoveDir Directories="$(_FnPackStagingDir)" />
   </Target>
 
 </Project>
